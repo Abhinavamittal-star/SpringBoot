@@ -10,6 +10,15 @@ import java.util.List;
 
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, Long> {
+    boolean existsByOwner_DeveloperIdAndProjectTitleIgnoreCase(
+            Long ownerId,
+            String projectTitle);
+
+    boolean existsByOwner_DeveloperIdAndProjectTitleIgnoreCaseAndProjectIdNot(
+            Long ownerId,
+            String projectTitle,
+            Long projectId);
+
     @Query("""
             SELECT DISTINCT p
             FROM Project p JOIN p.techStack skill

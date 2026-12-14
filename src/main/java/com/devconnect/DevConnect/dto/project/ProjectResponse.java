@@ -1,8 +1,5 @@
 package com.devconnect.DevConnect.dto.project;
 
-import com.devconnect.DevConnect.model.Project;
-import com.devconnect.DevConnect.model.Skill;
-
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -18,24 +15,6 @@ public class ProjectResponse {
     private LocalDateTime updatedAt;
 
     public ProjectResponse() {}
-
-    public static ProjectResponse fromEntity(Project project) {
-        ProjectResponse response = new ProjectResponse();
-        response.setProjectId(project.getProjectId());
-        response.setProjectTitle(project.getProjectTitle());
-        response.setDescription(project.getDescription());
-        response.setSkills(project.getTechStack() == null
-                ? List.of()
-                : project.getTechStack().stream().map(Skill::getName).sorted().toList());
-        response.setOwnerId(project.getOwner().getDeveloperId());
-        response.setGithubUrl(project.getGithubUrl());
-        response.setMembers(project.getMembers().stream()
-                .map(ProjectMemberResponseDTO::from)
-                .toList());
-        response.setCreatedAt(project.getCreatedAt());
-        response.setUpdatedAt(project.getUpdatedAt());
-        return response;
-    }
 
     public Long getProjectId() {
         return projectId;

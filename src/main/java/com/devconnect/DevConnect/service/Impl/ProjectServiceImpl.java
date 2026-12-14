@@ -1,8 +1,11 @@
 package com.devconnect.DevConnect.service.Impl;
 
+import com.devconnect.DevConnect.dto.project.CreateProjectRequestDTO;
 import com.devconnect.DevConnect.dto.project.ProjectPatchRequestDTO;
-import com.devconnect.DevConnect.dto.project.ProjectRequest;
 import com.devconnect.DevConnect.dto.project.ProjectResponse;
+import com.devconnect.DevConnect.dto.project.ProjectSummaryDTO;
+import com.devconnect.DevConnect.dto.project.ReplaceProjectRequestDTO;
+import com.devconnect.DevConnect.mapper.ProjectMapper;
 import com.devconnect.DevConnect.model.Developer;
 import com.devconnect.DevConnect.model.Project;
 import com.devconnect.DevConnect.model.ProjectMember;
@@ -45,50 +48,57 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public List<ProjectResponse> getAllProjects() {
-        return projectRepository.findAll().stream().map(ProjectResponse::fromEntity).toList();
+    public List<ProjectSummaryDTO> getAllProjects() {
+        return projectRepository.findAll().stream().map(ProjectMapper::toSummary).toList();
     }
 
     @Override
     public Optional<ProjectResponse> getProjectById(Long id) {
-        return projectRepository.findById(id).map(ProjectResponse::fromEntity);
+        return projectRepository.findById(id).map(ProjectMapper::toResponse);
     }
 
     @Override
-    public List<ProjectResponse> getProjectsBySkill(String skill) {
+    public List<ProjectSummaryDTO> getProjectsBySkill(String skill) {
         if (skill == null || skill.isBlank()) {
             return List.of();
         }
         return projectRepository.findDistinctBySkill(skill.trim()).stream()
-                .map(ProjectResponse::fromEntity)
+                .map(ProjectMapper::toSummary)
                 .toList();
     }
 
     @Override
-    public Optional<List<ProjectResponse>> getProjectsByDeveloperId(Long developerId) {
+    public Optional<List<ProjectSummaryDTO>> getProjectsByDeveloperId(Long developerId) {
         if (!developerRepository.existsById(developerId)) {
             return Optional.empty();
         }
-        List<ProjectResponse> projects = projectRepository.findForDeveloper(developerId).stream()
-                .map(ProjectResponse::fromEntity)
+        List<ProjectSummaryDTO> projects = projectRepository.findForDeveloper(developerId).stream()
+                .map(ProjectMapper::toSummary)
                 .toList();
         return Optional.of(projects);
     }
 
     @Override
     @Transactional
-    public ProjectResponse createProject(ProjectRequest request) {
+    public ProjectResponse createProject(CreateProjectRequestDTO request) {
         if (request == null) {
             throw badRequest("Project request body is required");
         }
-        Project project = new Project();
-        applyRequest(project, request);
-        return ProjectResponse.fromEntity(projectRepository.save(project));
+        validateCreateRequest(request);
+
+        Developer owner = findDeveloper(request.getOwnerId());
+        ensureTitleAvailable(owner.getDeveloperId(), request.getProjectTitle(), null);
+
+        Project project = ProjectMapper.toNewEntity(request);
+        project.setOwner(owner);
+        project.setTechStack(resolveSkills(request.getSkills()));
+        project.setMembers(resolveMembers(project, request.getMembers()));
+        return ProjectMapper.toResponse(projectRepository.save(project));
     }
 
     @Override
     @Transactional
-    public Optional<ProjectResponse> replaceProject(Long id, ProjectRequest request) {
+    public Optional<ProjectResponse> replaceProject(Long id, ReplaceProjectRequestDTO request) {
         Optional<Project> existing = projectRepository.findById(id);
         if (existing.isEmpty()) {
             return Optional.empty();
@@ -96,9 +106,17 @@ public class ProjectServiceImpl implements ProjectService {
         if (request == null) {
             throw badRequest("Project request body is required");
         }
+        validateReplaceRequest(request);
+
         Project project = existing.get();
-        applyRequest(project, request);
-        return Optional.of(ProjectResponse.fromEntity(projectRepository.save(project)));
+        ensureTitleAvailable(
+                project.getOwner().getDeveloperId(),
+                request.getProjectTitle(),
+                project.getProjectId());
+        ProjectMapper.replace(project, request);
+        project.setTechStack(resolveSkills(request.getSkills()));
+        project.setMembers(resolveMembers(project, request.getMembers()));
+        return Optional.of(ProjectMapper.toResponse(projectRepository.save(project)));
     }
 
     @Override
@@ -113,54 +131,50 @@ public class ProjectServiceImpl implements ProjectService {
         }
 
         Project project = existing.get();
-        applyPatch(project, request);
-        return Optional.of(ProjectResponse.fromEntity(projectRepository.save(project)));
-    }
-
-    private void applyRequest(Project project, ProjectRequest request) {
-        validateTitle(request.getProjectTitle());
-        validateDescription(request.getDescription());
-        validateSkills(request.getSkills());
-        validateGithubUrl(request.getGithubUrl());
-        project.setProjectTitle(request.getProjectTitle().trim());
-        project.setDescription(request.getDescription());
-        project.setTechStack(resolveSkills(request.getSkills()));
-        project.setOwner(findDeveloper(request.getOwnerId()));
-        project.setGithubUrl(request.getGithubUrl());
-        project.setMembers(resolveMembers(project, request.getMembers()));
-    }
-
-    private void applyPatch(Project project, ProjectPatchRequestDTO request) {
         if (request.hasField("projectTitle")) {
             validateTitle(request.getProjectTitle());
-            project.setProjectTitle(request.getProjectTitle().trim());
+            ensureTitleAvailable(
+                    project.getOwner().getDeveloperId(),
+                    request.getProjectTitle(),
+                    project.getProjectId());
         }
         if (request.hasField("description")) {
             validateDescription(request.getDescription());
-            project.setDescription(request.getDescription());
-        }
-        if (request.hasField("skills")) {
-            validateSkills(request.getSkills());
-            project.setTechStack(resolveSkills(request.getSkills()));
-        }
-        if (request.hasField("ownerId")) {
-            if (request.getOwnerId() == null) {
-                throw badRequest("ownerId cannot be null");
-            }
-            List<Long> existingMembers = project.getMembers().stream()
-                    .filter(member -> member.getRole() != ProjectMemberRole.OWNER)
-                    .map(member -> member.getDeveloper().getDeveloperId())
-                    .toList();
-            project.setOwner(findDeveloper(request.getOwnerId()));
-            project.setMembers(resolveMembers(project, existingMembers));
         }
         if (request.hasField("githubUrl")) {
             validateGithubUrl(request.getGithubUrl());
-            project.setGithubUrl(request.getGithubUrl());
+        }
+        if (request.hasField("skills")) {
+            validateSkills(request.getSkills());
+        }
+        if (request.hasField("members")) {
+            validateMembers(request.getMembers());
+        }
+
+        ProjectMapper.patch(project, request);
+        if (request.hasField("skills")) {
+            project.setTechStack(resolveSkills(request.getSkills()));
         }
         if (request.hasField("members")) {
             project.setMembers(resolveMembers(project, request.getMembers()));
         }
+        return Optional.of(ProjectMapper.toResponse(projectRepository.save(project)));
+    }
+
+    private void validateCreateRequest(CreateProjectRequestDTO request) {
+        validateTitle(request.getProjectTitle());
+        validateDescription(request.getDescription());
+        validateSkills(request.getSkills());
+        validateGithubUrl(request.getGithubUrl());
+        validateMembers(request.getMembers());
+    }
+
+    private void validateReplaceRequest(ReplaceProjectRequestDTO request) {
+        validateTitle(request.getProjectTitle());
+        validateDescription(request.getDescription());
+        validateSkills(request.getSkills());
+        validateGithubUrl(request.getGithubUrl());
+        validateMembers(request.getMembers());
     }
 
     private Developer findDeveloper(Long developerId) {
@@ -177,9 +191,6 @@ public class ProjectServiceImpl implements ProjectService {
         }
         Set<Long> uniqueIds = new LinkedHashSet<>();
         if (memberIds != null) {
-            if (memberIds.stream().anyMatch(id -> id == null || id <= 0)) {
-                throw badRequest("Member IDs must be positive values");
-            }
             uniqueIds.addAll(memberIds);
         }
         uniqueIds.remove(project.getOwner().getDeveloperId());
@@ -226,6 +237,18 @@ public class ProjectServiceImpl implements ProjectService {
         return List.copyOf(skillsByNormalizedName.values());
     }
 
+    private void ensureTitleAvailable(Long ownerId, String title, Long excludedProjectId) {
+        boolean duplicate = excludedProjectId == null
+                ? projectRepository.existsByOwner_DeveloperIdAndProjectTitleIgnoreCase(ownerId, title)
+                : projectRepository.existsByOwner_DeveloperIdAndProjectTitleIgnoreCaseAndProjectIdNot(
+                        ownerId, title, excludedProjectId);
+        if (duplicate) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This owner already has a project titled '" + title + "'");
+        }
+    }
+
     private void validateTitle(String title) {
         if (title == null || title.isBlank() || title.length() > 150) {
             throw badRequest("Project title is required and must not exceed 150 characters");
@@ -242,6 +265,13 @@ public class ProjectServiceImpl implements ProjectService {
         if (skills != null && (skills.size() > 50 || skills.stream()
                 .anyMatch(skill -> skill == null || skill.isBlank() || skill.length() > 100))) {
             throw badRequest("Skills must contain at most 50 non-blank values of at most 100 characters");
+        }
+    }
+
+    private void validateMembers(List<Long> members) {
+        if (members != null && (members.size() > 100 || members.stream()
+                .anyMatch(id -> id == null || id <= 0))) {
+            throw badRequest("Member IDs must be positive values and at most 100");
         }
     }
 

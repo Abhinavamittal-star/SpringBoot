@@ -2,7 +2,9 @@ package com.devconnect.DevConnect.controller;
 
 import com.devconnect.DevConnect.dto.developer.CreateDeveloperRequestDTO;
 import com.devconnect.DevConnect.dto.developer.DeveloperPatchRequestDTO;
+import com.devconnect.DevConnect.dto.developer.DeveloperReplaceRequestDTO;
 import com.devconnect.DevConnect.dto.developer.DeveloperResponseDTO;
+import com.devconnect.DevConnect.dto.developer.DeveloperSummaryDTO;
 import com.devconnect.DevConnect.service.DeveloperService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -21,7 +23,7 @@ public class DeveloperController {
     }
 
     @GetMapping
-    public ResponseEntity<List<DeveloperResponseDTO>> getDevelopers() {
+    public ResponseEntity<List<DeveloperSummaryDTO>> getDevelopers() {
         return ResponseEntity.ok(developerService.getAllDevelopers());
     }
 
@@ -31,7 +33,7 @@ public class DeveloperController {
     }
 
     @GetMapping("/search")
-    public ResponseEntity<List<DeveloperResponseDTO>> getDevelopersBySkill(
+    public ResponseEntity<List<DeveloperSummaryDTO>> getDevelopersBySkill(
             @RequestParam String skill) {
         return ResponseEntity.ok(developerService.getDevelopersBySkill(skill));
     }
@@ -45,7 +47,7 @@ public class DeveloperController {
     @PutMapping("/{id}")
     public ResponseEntity<DeveloperResponseDTO> replaceDeveloper(
             @PathVariable Long id,
-            @Valid @RequestBody CreateDeveloperRequestDTO request) {
+            @Valid @RequestBody DeveloperReplaceRequestDTO request) {
         return ResponseEntity.of(developerService.replaceDeveloper(id, request));
     }
 
