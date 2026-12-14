@@ -10,7 +10,6 @@ public class ProjectPatchRequestDTO {
     private String projectTitle;
     private String description;
     private List<String> skills;
-    private Long ownerId;
     private String githubUrl;
     private List<Long> members;
 
@@ -47,15 +46,6 @@ public class ProjectPatchRequestDTO {
     public void setSkills(List<String> skills) {
         providedFields.add("skills");
         this.skills = skills == null ? null : new ArrayList<>(skills);
-    }
-
-    public Long getOwnerId() {
-        return ownerId;
-    }
-
-    public void setOwnerId(Long ownerId) {
-        providedFields.add("ownerId");
-        this.ownerId = ownerId;
     }
 
     public String getGithubUrl() {

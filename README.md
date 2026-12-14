@@ -1,76 +1,21 @@
 # DevConnect REST API
 
-DevConnect is a Spring Boot API for developer profiles and collaborative projects. This implementation completes the Developer and Project modules for Spring Boot Lab 01, using DTOs at the HTTP boundary and Spring Data JPA for persistence.
+DevConnect is a Spring Boot REST API for developer profiles and collaborative projects. It implements the Developer and Project modules for Spring Boot Lab 01 with DTO boundaries, service-layer mapping, and JPA persistence.
 
-## Implemented functionality
+## Group
 
-### Developer module
+- Group: DevConnect Lab 01
+- Repository: `ayushsharmasst/DevConnect-2`
 
-- Create, list, retrieve by ID, full update (`PUT`), and partial update (`PATCH`) developer profiles.
-- Search developers by skill name, case-insensitively.
-- Enforce unique email addresses and phone numbers.
-- Return profile DTOs with skill names and the developer's project count.
+## Setup
 
-### Project module
+Requirements:
 
-- Create, list, retrieve by ID, full update (`PUT`), and partial update (`PATCH`) projects.
-- Search projects by technology/skill name.
-- Retrieve projects for a developer, whether they own or belong to them.
-- Persist project ownership and membership through `ProjectMember` records.
+- Java 25 LTS
+- Maven Wrapper 3.10.0
+- PostgreSQL for the normal runtime profile
 
-### DTOs, validation, and relationships
-
-- Controllers accept request DTOs and return response DTOs; persistence entities are not exposed by the API.
-- Services map DTOs to entities, resolve developer IDs through the developer repository, and map saved entities back to DTOs.
-- Developer and project skills are persisted `Skill` entities. Submitted skill names reuse matching records or create new ones in the `General` category.
-- Project responses expose bounded member summaries (`developerId`, `role`, and `joinedAt`). The owner has the `OWNER` role; submitted member IDs receive the `CONTRIBUTOR` role.
-- Bean Validation checks required fields, email and phone formats, URL formats, lengths, and numeric ranges.
-
-## API endpoints
-
-Base URL: `http://localhost:8080`
-
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/api/v1/developers` | Create a developer |
-| `GET` | `/api/v1/developers` | List developers |
-| `GET` | `/api/v1/developers/{id}` | Retrieve a developer |
-| `PUT` | `/api/v1/developers/{id}` | Replace writable developer fields |
-| `PATCH` | `/api/v1/developers/{id}` | Update selected developer fields |
-| `GET` | `/api/v1/developers/search?skill={skill}` | Search developers by skill |
-| `POST` | `/api/v1/projects` | Create a project |
-| `GET` | `/api/v1/projects` | List projects |
-| `GET` | `/api/v1/projects/{id}` | Retrieve a project |
-| `PUT` | `/api/v1/projects/{id}` | Replace writable project fields |
-| `PATCH` | `/api/v1/projects/{id}` | Update selected project fields |
-| `GET` | `/api/v1/projects/search?skill={skill}` | Search projects by skill |
-| `GET` | `/api/v1/projects/developers/{id}` | List projects owned by or involving a developer |
-
-Empty lists and search results return `200` with `[]`. Unknown resource IDs return `404`. Duplicate developer contact details return `409`; invalid payloads or unknown owner/member IDs return `400`.
-
-## Request and response contracts
-
-### Developer
-
-Create and `PUT` requests accept `name`, `email`, `phoneNumber`, `bio`, `yearsOfExperience`, `skills` (skill names), `githubUrl`, and `linkedinUrl`. The first five fields are required. Generated IDs, timestamps, and project counts are server-controlled.
-
-Responses include `id`, `name`, `email`, `bio`, `yearsOfExperience`, `githubUrl`, `linkedinUrl`, `skills` (names), `activeProjectCount`, `createdAt`, and `updatedAt`.
-
-### Project
-
-Create and `PUT` requests accept `projectTitle`, `description`, `ownerId`, `members` (developer ID list), `skills` (skill names), and `githubUrl`. `projectTitle` and `ownerId` are required.
-
-Responses include `projectId`, `projectTitle`, `description`, `ownerId`, `members` (bounded member summaries), `skills` (names), `githubUrl`, `createdAt`, and `updatedAt`.
-
-### Update behavior
-
-- `PUT` replaces writable fields; omitted optional fields are cleared or set to empty lists.
-- `PATCH` leaves omitted fields unchanged. Explicit `null` clears nullable URLs, descriptions, and skill lists.
-- Setting project `members` to `null` clears contributors while retaining the owner's membership. Required fields cannot be set to `null`.
-
-## Configuration and verification
-
-The application uses PostgreSQL at runtime. Configure the connection through environment variables; credentials are not stored in the repository:
+Create a PostgreSQL database and user, then provide credentials through environment variables:
 
 ```powershell
 $env:DB_URL = "jdbc:postgresql://localhost:5432/devconnect"
@@ -79,12 +24,115 @@ $env:DB_PASSWORD = "<local database password>"
 .\mvnw.cmd spring-boot:run
 ```
 
-Run the automated integration tests with:
+The API starts at `http://localhost:8080`.
+
+Run the automated tests:
 
 ```powershell
 .\mvnw.cmd clean test
 ```
 
-The tests use an isolated in-memory H2 database and exercise both modules over HTTP, including CRUD, PATCH semantics, skill searches, project relationships, duplicate profiles, missing IDs, and DTO responses. The suite passes with 2 tests and no failures. Persistence across a PostgreSQL application restart has not yet been verified.
+Tests use an isolated H2 database and exercise CRUD, PATCH semantics, skill searches, project relationships, duplicate profiles, missing IDs, and DTO response shapes.
 
-An API request checklist is available in [docs/api-request-checklist.md](./docs/api-request-checklist.md).
+## Endpoint list
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| `POST` | `/api/v1/developers` | `201` | `400`, `409` |
+| `GET` | `/api/v1/developers` | `200` | - |
+| `GET` | `/api/v1/developers/{id}` | `200` | `404` |
+| `PUT` | `/api/v1/developers/{id}` | `200` | `400`, `404`, `409` |
+| `PATCH` | `/api/v1/developers/{id}` | `200` | `400`, `404`, `409` |
+| `GET` | `/api/v1/developers/search?skill={skill}` | `200` | - |
+| `POST` | `/api/v1/projects` | `201` | `400`, `409` |
+| `GET` | `/api/v1/projects` | `200` | - |
+| `GET` | `/api/v1/projects/{id}` | `200` | `404` |
+| `PUT` | `/api/v1/projects/{id}` | `200` | `400`, `404`, `409` |
+| `PATCH` | `/api/v1/projects/{id}` | `200` | `400`, `404`, `409` |
+| `GET` | `/api/v1/projects/search?skill={skill}` | `200` | - |
+| `GET` | `/api/v1/projects/developers/{id}` | `200` | `404` |
+
+Empty list/search results return `200` with `[]`.
+
+## Request and response fields
+
+### Developer create
+
+Required: `name`, `email`, `phoneNumber`, `bio`, `yearsOfExperience`.
+
+Optional: `githubUrl`, `linkedinUrl`, `skills` (skill names). Omitted `skills` starts empty.
+
+### Developer full update (`PUT`)
+
+Required: `name`, `email`, `phoneNumber`, `bio`, `yearsOfExperience`, `skills`.
+
+Optional: `githubUrl`, `linkedinUrl`. Omitted optional URLs are cleared. `skills: []` removes all skills.
+
+### Developer partial update (`PATCH`)
+
+Any writable field may be sent. Omitted fields stay unchanged.
+
+- Explicit `null` on `githubUrl` or `linkedinUrl` clears that URL.
+- Explicit `null` on `skills` clears the skill list.
+- Explicit `null` on required fields or `yearsOfExperience` is rejected.
+- An empty PATCH body is rejected.
+
+### Developer responses
+
+Single-object responses contain `id`, `name`, `email`, `phoneNumber`, `bio`, `yearsOfExperience`, `githubUrl`, `linkedinUrl`, `skills`, `activeProjectCount`, `createdAt`, and `updatedAt`.
+
+List/search responses are bounded summaries containing `id`, `name`, `email`, `yearsOfExperience`, and `skills`.
+
+### Project create
+
+Required: `projectTitle`, `ownerId`.
+
+Optional: `description`, `skills` (skill names), `githubUrl`, `members` (developer IDs). Omitted `skills` and `members` start empty.
+
+### Project full update (`PUT`)
+
+Required: `projectTitle`, `skills`, `members`.
+
+Optional: `description`, `githubUrl`.
+
+The owner is server-controlled and cannot be changed by updates. `skills` and `members` are complete replacements; use `[]` for no skills or contributors.
+
+### Project partial update (`PATCH`)
+
+Any writable field may be sent. Omitted fields stay unchanged.
+
+- Explicit `null` on `description` or `githubUrl` clears that value.
+- Explicit `null` on `skills` clears the technology stack.
+- Explicit `null` on `members` removes all contributors while retaining the owner.
+- Explicit `null` on `projectTitle` is rejected.
+- An empty PATCH body is rejected.
+
+### Project responses
+
+Single-object responses contain `projectId`, `projectTitle`, `description`, `skills`, `ownerId`, `githubUrl`, `members`, `createdAt`, and `updatedAt`. Members are bounded summaries containing `developerId`, `role`, and `joinedAt`.
+
+List/search responses are bounded summaries containing `projectId`, `projectTitle`, `ownerId`, `skills`, and `createdAt`.
+
+## Duplicate and relationship rules
+
+- Developer email and phone numbers must be unique.
+- Project titles must be unique per owner, case-insensitively.
+- Project owners and submitted member IDs must identify existing developers.
+- Project owner membership has role `OWNER`; submitted contributor IDs have role `CONTRIBUTOR`.
+- The owner ID is removed from the contributor list to avoid duplicate membership.
+- Skill searches and project-by-developer queries use `DISTINCT` to avoid duplicate rows from collection joins.
+
+## Checks performed
+
+- Create and retrieve developers/projects.
+- List records and verify bounded summary fields.
+- Full update (`PUT`) preserves generated IDs and timestamps.
+- Partial update (`PATCH`) preserves omitted fields.
+- Matching and nonmatching skill searches.
+- Projects by developer for owners and contributors.
+- Unknown IDs and duplicate contact/title conflicts.
+- DTO JSON contains no persistence entities or recursive relationships.
+- Automated tests pass with Java 25 and H2.
+- PostgreSQL restart persistence should be checked with a local database before submission.
+
+The equivalent request checklist is in [docs/api-request-checklist.md](./docs/api-request-checklist.md).

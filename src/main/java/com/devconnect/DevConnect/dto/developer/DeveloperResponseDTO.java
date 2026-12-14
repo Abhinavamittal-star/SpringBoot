@@ -1,8 +1,5 @@
 package com.devconnect.DevConnect.dto.developer;
 
-import com.devconnect.DevConnect.model.Developer;
-import com.devconnect.DevConnect.model.Skill;
-
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -10,6 +7,7 @@ public class DeveloperResponseDTO {
     private Long id;
     private String name;
     private String email;
+    private String phoneNumber;
     private String bio;
     private Double yearsOfExperience;
     private String githubUrl;
@@ -20,28 +18,6 @@ public class DeveloperResponseDTO {
     private LocalDateTime updatedAt;
 
     public DeveloperResponseDTO() {}
-
-    public static DeveloperResponseDTO from(Developer developer) {
-        return from(developer, 0);
-    }
-
-    public static DeveloperResponseDTO from(Developer developer, long activeProjectCount) {
-        DeveloperResponseDTO response = new DeveloperResponseDTO();
-        response.setId(developer.getDeveloperId());
-        response.setName(developer.getName());
-        response.setEmail(developer.getEmail());
-        response.setBio(developer.getBio());
-        response.setYearsOfExperience(developer.getYearsOfExperience());
-        response.setGithubUrl(developer.getGitHubURL());
-        response.setLinkedinUrl(developer.getLinkedInURL());
-        response.setSkills(developer.getSkills() == null
-                ? List.of()
-                : developer.getSkills().stream().map(Skill::getName).sorted().toList());
-        response.setActiveProjectCount(Math.toIntExact(activeProjectCount));
-        response.setCreatedAt(developer.getCreatedAt());
-        response.setUpdatedAt(developer.getUpdatedAt());
-        return response;
-    }
 
     public Long getId() {
         return id;
@@ -65,6 +41,14 @@ public class DeveloperResponseDTO {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public String getPhoneNumber() {
+        return phoneNumber;
+    }
+
+    public void setPhoneNumber(String phoneNumber) {
+        this.phoneNumber = phoneNumber;
     }
 
     public String getBio() {

@@ -2,7 +2,10 @@ package com.devconnect.DevConnect.service.Impl;
 
 import com.devconnect.DevConnect.dto.developer.CreateDeveloperRequestDTO;
 import com.devconnect.DevConnect.dto.developer.DeveloperPatchRequestDTO;
+import com.devconnect.DevConnect.dto.developer.DeveloperReplaceRequestDTO;
 import com.devconnect.DevConnect.dto.developer.DeveloperResponseDTO;
+import com.devconnect.DevConnect.dto.developer.DeveloperSummaryDTO;
+import com.devconnect.DevConnect.mapper.DeveloperMapper;
 import com.devconnect.DevConnect.model.Developer;
 import com.devconnect.DevConnect.model.Skill;
 import com.devconnect.DevConnect.repository.DeveloperRepository;
@@ -42,9 +45,16 @@ public class DeveloperServiceImpl implements DeveloperService {
         this.validator = validator;
     }
 
+    private void validateReplaceRequest(DeveloperReplaceRequestDTO request) {
+        Set<ConstraintViolation<DeveloperReplaceRequestDTO>> violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            throw badRequest(violations.iterator().next().getMessage());
+        }
+    }
+
     @Override
-    public List<DeveloperResponseDTO> getAllDevelopers() {
-        return developerRepository.findAll().stream().map(this::toResponse).toList();
+    public List<DeveloperSummaryDTO> getAllDevelopers() {
+        return developerRepository.findAll().stream().map(DeveloperMapper::toSummary).toList();
     }
 
     @Override
@@ -53,12 +63,12 @@ public class DeveloperServiceImpl implements DeveloperService {
     }
 
     @Override
-    public List<DeveloperResponseDTO> getDevelopersBySkill(String skill) {
+    public List<DeveloperSummaryDTO> getDevelopersBySkill(String skill) {
         if (skill == null || skill.isBlank()) {
             return List.of();
         }
         return developerRepository.getDeveloperBySkill(skill.trim()).stream()
-                .map(this::toResponse)
+                .map(DeveloperMapper::toSummary)
                 .toList();
     }
 
@@ -71,9 +81,10 @@ public class DeveloperServiceImpl implements DeveloperService {
         validateRequest(request);
 
         Developer developer = new Developer();
-        applyRequest(developer, request);
+        DeveloperMapper.replace(developer, request);
         normalizeContactDetails(developer);
         ensureContactDetailsAreAvailable(developer, null);
+        developer.setSkills(resolveSkills(request.getSkills()));
         return toResponse(developerRepository.save(developer));
     }
 
@@ -81,7 +92,7 @@ public class DeveloperServiceImpl implements DeveloperService {
     @Transactional
     public Optional<DeveloperResponseDTO> replaceDeveloper(
             Long developerId,
-            CreateDeveloperRequestDTO request) {
+            DeveloperReplaceRequestDTO request) {
         Optional<Developer> existing = developerRepository.findById(developerId);
         if (existing.isEmpty()) {
             return Optional.empty();
@@ -89,12 +100,13 @@ public class DeveloperServiceImpl implements DeveloperService {
         if (request == null) {
             throw badRequest("Developer request body is required");
         }
-        validateRequest(request);
+        validateReplaceRequest(request);
 
         Developer developer = existing.get();
-        applyRequest(developer, request);
+        DeveloperMapper.replace(developer, request);
         normalizeContactDetails(developer);
         ensureContactDetailsAreAvailable(developer, developerId);
+        developer.setSkills(resolveSkills(request.getSkills()));
         return Optional.of(toResponse(developerRepository.save(developer)));
     }
 
@@ -112,53 +124,15 @@ public class DeveloperServiceImpl implements DeveloperService {
         }
 
         Developer developer = existing.get();
-        applyPatch(developer, request);
+        DeveloperMapper.patch(developer, request);
         normalizeContactDetails(developer);
-        validate(developer);
-        ensureContactDetailsAreAvailable(developer, developerId);
-        return Optional.of(toResponse(developerRepository.save(developer)));
-    }
-
-    private void applyRequest(Developer developer, CreateDeveloperRequestDTO request) {
-        developer.setName(request.getName());
-        developer.setEmail(request.getEmail());
-        developer.setPhoneNumber(request.getPhoneNumber());
-        developer.setBio(request.getBio());
-        developer.setYearsOfExperience(request.getYearsOfExperience());
-        developer.setGitHubURL(request.getGithubUrl());
-        developer.setLinkedInURL(request.getLinkedinUrl());
-        developer.setSkills(resolveSkills(request.getSkills()));
-    }
-
-    private void applyPatch(Developer developer, DeveloperPatchRequestDTO request) {
-        if (request.hasField("name")) {
-            developer.setName(request.getName());
-        }
-        if (request.hasField("email")) {
-            developer.setEmail(request.getEmail());
-        }
-        if (request.hasField("phoneNumber")) {
-            developer.setPhoneNumber(request.getPhoneNumber());
-        }
-        if (request.hasField("bio")) {
-            developer.setBio(request.getBio());
-        }
-        if (request.hasField("yearsOfExperience")) {
-            if (request.getYearsOfExperience() == null) {
-                throw badRequest("yearsOfExperience cannot be null");
-            }
-            developer.setYearsOfExperience(request.getYearsOfExperience());
-        }
-        if (request.hasField("githubUrl")) {
-            developer.setGitHubURL(request.getGithubUrl());
-        }
-        if (request.hasField("linkedinUrl")) {
-            developer.setLinkedInURL(request.getLinkedinUrl());
-        }
         if (request.hasField("skills")) {
             validateSkillNames(request.getSkills());
             developer.setSkills(resolveSkills(request.getSkills()));
         }
+        validate(developer);
+        ensureContactDetailsAreAvailable(developer, developerId);
+        return Optional.of(toResponse(developerRepository.save(developer)));
     }
 
     private List<Skill> resolveSkills(List<String> skillNames) {
@@ -237,7 +211,7 @@ public class DeveloperServiceImpl implements DeveloperService {
 
     private DeveloperResponseDTO toResponse(Developer developer) {
         long activeProjectCount = projectRepository.countForDeveloper(developer.getDeveloperId());
-        return DeveloperResponseDTO.from(developer, activeProjectCount);
+        return DeveloperMapper.toResponse(developer, activeProjectCount);
     }
 
     private ResponseStatusException badRequest(String message) {

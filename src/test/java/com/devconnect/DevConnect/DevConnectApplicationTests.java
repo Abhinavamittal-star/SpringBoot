@@ -48,10 +48,14 @@ class DevConnectApplicationTests {
         assertEquals(201, created.status());
         Long developerId = number(created.body(), "id");
         String createdAt = string(created.body(), "createdAt");
+        assertTrue(created.body().contains("\"phoneNumber\":\"+15550000001\""));
         assertTrue(created.body().contains("\"yearsOfExperience\":8.0"));
         assertEquals(0, number(created.body(), "activeProjectCount"));
 
-        assertEquals(200, get("/api/v1/developers").status());
+        ApiResponse developers = get("/api/v1/developers");
+        assertEquals(200, developers.status());
+        assertTrue(developers.body().contains("\"yearsOfExperience\":8.0"));
+        assertTrue(!developers.body().contains("\"phoneNumber\""));
         assertEquals(200, get("/api/v1/developers/" + developerId).status());
         assertEquals(1, count(get("/api/v1/developers/search?skill=java").body(), "id"));
         ApiResponse noSkillMatch = get("/api/v1/developers/search?skill=missing");
@@ -100,6 +104,8 @@ class DevConnectApplicationTests {
         assertTrue(created.body().contains("\"role\":\"CONTRIBUTOR\""));
 
         assertEquals(1, count(get("/api/v1/projects").body(), "projectId"));
+        assertTrue(!get("/api/v1/projects").body().contains("\"description\""));
+        assertTrue(!get("/api/v1/projects").body().contains("\"members\""));
         assertEquals(200, get("/api/v1/projects/" + projectId).status());
         assertEquals(1, count(get("/api/v1/projects/search?skill=spring").body(), "projectId"));
         assertEquals(0, count(get("/api/v1/projects/search?skill=missing").body(), "projectId"));
@@ -113,6 +119,7 @@ class DevConnectApplicationTests {
         assertEquals(200, replaced.status());
         assertEquals(projectId, number(replaced.body(), "projectId"));
         assertEquals(createdAt, string(replaced.body(), "createdAt"));
+        assertEquals(ownerId, number(replaced.body(), "ownerId"));
 
         ApiResponse patched = patch("/api/v1/projects/" + projectId, "{\"description\":null}");
         assertEquals(200, patched.status());
@@ -124,6 +131,11 @@ class DevConnectApplicationTests {
         ApiResponse member = get("/api/v1/developers/" + memberId);
         assertEquals(1, number(member.body(), "activeProjectCount"));
         assertEquals(404, get("/api/v1/projects/999999").status());
+
+        ApiResponse duplicateProject = post("/api/v1/projects",
+                projectJson("Updated API", "Duplicate title.", ownerId, List.of(memberId),
+                        "[\"Java\"]"));
+        assertEquals(409, duplicateProject.status());
     }
 
     private Long createDeveloper(String name, String email, String phoneNumber) throws Exception {

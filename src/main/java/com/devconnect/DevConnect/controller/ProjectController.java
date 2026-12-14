@@ -1,8 +1,10 @@
 package com.devconnect.DevConnect.controller;
 
+import com.devconnect.DevConnect.dto.project.CreateProjectRequestDTO;
 import com.devconnect.DevConnect.dto.project.ProjectPatchRequestDTO;
-import com.devconnect.DevConnect.dto.project.ProjectRequest;
 import com.devconnect.DevConnect.dto.project.ProjectResponse;
+import com.devconnect.DevConnect.dto.project.ProjectSummaryDTO;
+import com.devconnect.DevConnect.dto.project.ReplaceProjectRequestDTO;
 import com.devconnect.DevConnect.service.ProjectService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -21,7 +23,7 @@ public class ProjectController {
     }
 
     @GetMapping
-    public ResponseEntity<List<ProjectResponse>> getAllProjects() {
+    public ResponseEntity<List<ProjectSummaryDTO>> getAllProjects() {
         return ResponseEntity.ok(projectService.getAllProjects());
     }
 
@@ -31,26 +33,26 @@ public class ProjectController {
     }
 
     @GetMapping("/search")
-    public ResponseEntity<List<ProjectResponse>> getProjectsBySkill(
+    public ResponseEntity<List<ProjectSummaryDTO>> getProjectsBySkill(
             @RequestParam String skill) {
         return ResponseEntity.ok(projectService.getProjectsBySkill(skill));
     }
 
     @GetMapping("/developers/{id}")
-    public ResponseEntity<List<ProjectResponse>> getProjectsByDeveloperId(@PathVariable Long id) {
+    public ResponseEntity<List<ProjectSummaryDTO>> getProjectsByDeveloperId(@PathVariable Long id) {
         return ResponseEntity.of(projectService.getProjectsByDeveloperId(id));
     }
 
     @PostMapping
     public ResponseEntity<ProjectResponse> createProject(
-            @Valid @RequestBody ProjectRequest request) {
+            @Valid @RequestBody CreateProjectRequestDTO request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(projectService.createProject(request));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<ProjectResponse> replaceProject(
             @PathVariable Long id,
-            @Valid @RequestBody ProjectRequest request) {
+            @Valid @RequestBody ReplaceProjectRequestDTO request) {
         return ResponseEntity.of(projectService.replaceProject(id, request));
     }
 
